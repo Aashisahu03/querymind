@@ -3,61 +3,58 @@ import type { DatabaseSchema, SchemaTable, SchemaColumn } from "../types";
 
 let schemaCache: { data: DatabaseSchema; expiresAt: number } | null = null;
 
+type ColumnRow = { table_name: string; column_name: string; data_type: string; is_nullable: string };
+type PrimaryKeyRow = { table_name: string; column_name: string };
+type ForeignKeyRow = { table_name: string; column_name: string; foreign_table_name: string; foreign_column_name: string };
+type RowCountRow = { table_name: string; row_count: bigint };
+
 export async function getDatabaseSchema(): Promise<DatabaseSchema> {
     if (schemaCache && Date.now() < schemaCache.expiresAt) {
         return schemaCache.data;
     }
 
-    const columns = await prisma.$queryRaw<Array<{
-        table_name: string; column_name: string;
-        data_type: string; is_nullable: string;
-    }>>`
-    SELECT c.table_name, c.column_name, c.data_type, c.is_nullable
-    FROM information_schema.columns c
-    WHERE c.table_schema = 'public'
-      AND c.table_name NOT IN ('_prisma_migrations')
-    ORDER BY c.table_name, c.ordinal_position
-  `;
+    const columns = await prisma.$queryRaw<Array<ColumnRow>>`
+        SELECT c.table_name, c.column_name, c.data_type, c.is_nullable
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public'
+          AND c.table_name NOT IN ('_prisma_migrations')
+        ORDER BY c.table_name, c.ordinal_position
+    `;
 
-const primaryKeys = await prisma.$queryRaw<Array<Record<string, string>>>`
-    SELECT tc.table_name, kcu.column_name
-    FROM information_schema.table_constraints tc
-    JOIN information_schema.key_column_usage kcu
-      ON tc.constraint_name = kcu.constraint_name
-    WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = 'public'
-  `;
+    const primaryKeys = await prisma.$queryRaw<Array<PrimaryKeyRow>>`
+        SELECT tc.table_name, kcu.column_name
+        FROM information_schema.table_constraints tc
+        JOIN information_schema.key_column_usage kcu
+          ON tc.constraint_name = kcu.constraint_name
+        WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_schema = 'public'
+    `;
 
-    const foreignKeys = await prisma.$queryRaw<Array<{
-        table_name: string; column_name: string;
-        foreign_table_name: string; foreign_column_name: string;
-    }>>`
-    SELECT kcu.table_name, kcu.column_name,
-           ccu.table_name AS foreign_table_name, ccu.column_name AS foreign_column_name
-    FROM information_schema.table_constraints AS tc
-    JOIN information_schema.key_column_usage AS kcu ON tc.constraint_name = kcu.constraint_name
-    JOIN information_schema.constraint_column_usage AS ccu ON ccu.constraint_name = tc.constraint_name
-    WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = 'public'
-  `;
+    const foreignKeys = await prisma.$queryRaw<Array<ForeignKeyRow>>`
+        SELECT kcu.table_name, kcu.column_name,
+               ccu.table_name AS foreign_table_name, ccu.column_name AS foreign_column_name
+        FROM information_schema.table_constraints AS tc
+        JOIN information_schema.key_column_usage AS kcu ON tc.constraint_name = kcu.constraint_name
+        JOIN information_schema.constraint_column_usage AS ccu ON ccu.constraint_name = tc.constraint_name
+        WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = 'public'
+    `;
 
-    const rowCounts = await prisma.$queryRaw<Array<{
-        table_name: string; row_count: bigint;
-    }>>`
-    SELECT relname AS table_name, n_live_tup AS row_count
-    FROM pg_stat_user_tables WHERE schemaname = 'public'
-  `;
+    const rowCounts = await prisma.$queryRaw<Array<RowCountRow>>`
+        SELECT relname AS table_name, n_live_tup AS row_count
+        FROM pg_stat_user_tables WHERE schemaname = 'public'
+    `;
 
-  const pkSet = new Set(
-    primaryKeys.map((pk: Record<string, string>) => `${pk.table_name}.${pk.column_name}`)
-  );
-  const fkMap = new Map(
-    foreignKeys.map((fk: Record<string, string>) => [
-      `${fk.table_name}.${fk.column_name}`,
-      { table: fk.foreign_table_name, column: fk.foreign_column_name },
-    ])
-  );
- const rowCountMap = new Map<string, number>(
-    rowCounts.map((r) => [r.table_name, Number(r.row_count)])
-  );
+    const pkSet = new Set(
+        primaryKeys.map((pk: PrimaryKeyRow) => `${pk.table_name}.${pk.column_name}`)
+    );
+    const fkMap = new Map(
+        foreignKeys.map((fk: ForeignKeyRow) => [
+            `${fk.table_name}.${fk.column_name}`,
+            { table: fk.foreign_table_name, column: fk.foreign_column_name },
+        ])
+    );
+    const rowCountMap = new Map<string, number>(
+        rowCounts.map((r: RowCountRow) => [r.table_name, Number(r.row_count)])
+    );
 
     const typeMap: Record<string, string> = {
         "character varying": "varchar", "integer": "int", "bigint": "bigint",
