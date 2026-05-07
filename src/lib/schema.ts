@@ -19,9 +19,7 @@ export async function getDatabaseSchema(): Promise<DatabaseSchema> {
     ORDER BY c.table_name, c.ordinal_position
   `;
 
-    const primaryKeys = await prisma.$queryRaw<Array<{
-        table_name: string; column_name: string;
-    }>>`
+const primaryKeys = await prisma.$queryRaw<Array<Record<string, string>>>`
     SELECT tc.table_name, kcu.column_name
     FROM information_schema.table_constraints tc
     JOIN information_schema.key_column_usage kcu
@@ -48,12 +46,18 @@ export async function getDatabaseSchema(): Promise<DatabaseSchema> {
     FROM pg_stat_user_tables WHERE schemaname = 'public'
   `;
 
-    const pkSet = new Set(primaryKeys.map((pk: any) => `${pk.table_name}.${pk.column_name}`));
-    const fkMap = new Map(foreignKeys.map((fk: any) => [
-        `${fk.table_name}.${fk.column_name}`,
-        { table: fk.foreign_table_name, column: fk.foreign_column_name },
-    ]));
-    const rowCountMap: Map<string, number> = new Map(rowCounts.map((r: any) => [r.table_name, Number(r.row_count)]));
+  const pkSet = new Set(
+    primaryKeys.map((pk: Record<string, string>) => `${pk.table_name}.${pk.column_name}`)
+  );
+  const fkMap = new Map(
+    foreignKeys.map((fk: Record<string, string>) => [
+      `${fk.table_name}.${fk.column_name}`,
+      { table: fk.foreign_table_name, column: fk.foreign_column_name },
+    ])
+  );
+ const rowCountMap = new Map<string, number>(
+    rowCounts.map((r) => [r.table_name, Number(r.row_count)])
+  );
 
     const typeMap: Record<string, string> = {
         "character varying": "varchar", "integer": "int", "bigint": "bigint",

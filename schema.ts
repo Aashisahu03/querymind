@@ -38,9 +38,7 @@ export async function getDatabaseSchema(): Promise<DatabaseSchema> {
   `;
 
   // Fetch primary keys
-  const primaryKeys = await prisma.$queryRaw<
-    Array<{ table_name: string; column_name: string }>
-  >`
+  const primaryKeys = await prisma.$queryRaw<Array<Record<string, string>>>`
     SELECT
       tc.table_name,
       kcu.column_name
@@ -89,16 +87,16 @@ export async function getDatabaseSchema(): Promise<DatabaseSchema> {
   `;
 
   // Build lookup maps
-  const pkSet = new Set(
-    primaryKeys.map((pk) => `${pk.table_name}.${pk.column_name}`)
+ const pkSet = new Set(
+    primaryKeys.map((pk: Record<string, string>) => `${pk.table_name}.${pk.column_name}`)
   );
-  const fkMap = new Map(
-    foreignKeys.map((fk) => [
+ const fkMap = new Map(
+    foreignKeys.map((fk: Record<string, string>) => [
       `${fk.table_name}.${fk.column_name}`,
       { table: fk.foreign_table_name, column: fk.foreign_column_name },
     ])
   );
-  const rowCountMap = new Map(
+  const rowCountMap = new Map<string, number>(
     rowCounts.map((r) => [r.table_name, Number(r.row_count)])
   );
 
