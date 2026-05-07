@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
     const start = Date.now();
 
     try {
-        const rows = await prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql);
+        const rows = await prisma.$queryRawUnsafe(sql) as Record<string, unknown>[];
         const executionMs = Date.now() - start;
         const serialized = JSON.parse(JSON.stringify(rows, (_, v) => typeof v === "bigint" ? v.toString() : v));
         const columns = serialized.length > 0 ? Object.keys(serialized[0]) : [];
