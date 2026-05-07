@@ -46,7 +46,7 @@ export async function getDatabaseSchema(): Promise<DatabaseSchema> {
     const pkSet = new Set(
         primaryKeys.map((pk: PrimaryKeyRow) => `${pk.table_name}.${pk.column_name}`)
     );
-    const fkMap = new Map(
+    const fkMap = new Map<string, { table: string; column: string }>(
         foreignKeys.map((fk: ForeignKeyRow) => [
             `${fk.table_name}.${fk.column_name}`,
             { table: fk.foreign_table_name, column: fk.foreign_column_name },
